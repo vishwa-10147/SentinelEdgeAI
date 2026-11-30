@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.19.1] - 2026-11-30
+
+### Security
+- **Desktop console: no more silent trust of whatever answers on this machine's port.** In 2.19.0 the first start on a sensor connected to `localhost:9000` and trusted its certificate without asking. Any local account can listen on port 9000 while the sensor is stopped, and on `[::1]:9000` even while it runs (the sensor listens on IPv4 only, and on Raspberry Pi OS and Debian `localhost` resolves to `::1` first). Such an account could have shown a fake sign-in page and captured the console password. The launcher now connects to `127.0.0.1`, never `localhost`. It checks the local sensor's certificate against a public copy that `sentinelctl` keeps in `/usr/local/share/sentineledgeai/sensor-cert.pem` and refuses a different one. Without that copy it asks for the fingerprint, as for a remote sensor, and plain HTTP on this machine now asks too. A connection saved by 2.19.0 that does not match the sensor's certificate is refused until you connect again. Found by a security review of 2.19.0; only devices with a desktop and more than one local account were exposed.
+
 ## [2.19.0] - 2026-11-30
 
 ### Added
