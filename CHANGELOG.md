@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [2.19.0] - 2026-11-30
+
+### Added
+- **Desktop console for Linux and Raspberry Pi** (`packaging/desktop/`): **SentinelEdgeAI Console** in the app menu opens the console in its own window (Chromium app mode with a separate profile). The first time it starts, it connects to this machine's sensor or asks for an address. A self-signed certificate is shown by its SHA-256 fingerprint to compare with `sentinelctl tls show`, then pinned by its key: if the sensor later presents a different self-signed key, the window does not open until you connect again. Plain HTTP to another machine asks first. `sentinelctl install`/`upgrade` adds the menu entry on devices with a desktop (not Pi OS Lite); any other Linux machine (amd64 or arm64) installs it with `packaging/desktop/install.sh` (per user, or `--system`). Commands: `sentinel-console --connect ADDRESS | --choose | --show | --forget`.
+
 ## [2.18.2] - 2026-11-02
 
 The first published 2.18 release. The `v2.18.0` and `v2.18.1` tags exist, but their release builds stopped at the extension-sandbox tests on GitHub's runners and nothing was published from them. This release contains everything listed under 2.18.1 and 2.18.0.
