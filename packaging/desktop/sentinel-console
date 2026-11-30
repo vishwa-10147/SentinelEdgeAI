@@ -14,6 +14,9 @@
 # it with 'sentinelctl tls show' on the sensor. Once accepted, only that certificate key is
 # trusted (Chromium --ignore-certificate-errors-spki-list). If the sensor later presents a
 # different self-signed key, the window does not open until you connect again.
+# On the sensor itself no question is asked: the certificate must match the one sentinelctl
+# publishes in /usr/local/share/sentineledgeai/sensor-cert.pem, because any local program
+# could be listening on the port instead of the sensor.
 set -uo pipefail
 
 APP_NAME="SentinelEdgeAI Console"
@@ -21,6 +24,8 @@ DEFAULT_PORT="${SENTINEL_PORT:-9000}"
 CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/sentineledgeai-console"
 CONF_FILE="$CONF_DIR/console.conf"
 PROFILE_DIR="$CONF_DIR/profile"
+# public copy of this machine's sensor certificate, kept current by sentinelctl
+LOCAL_CERT="${SENTINEL_CONSOLE_LOCAL_CERT:-/usr/local/share/sentineledgeai/sensor-cert.pem}"
 
 URL=""
 SPKI=""
@@ -94,6 +99,8 @@ normalise_url() {
     hostport="$hostport:$DEFAULT_PORT"
   fi
   [[ "$hostport" =~ ^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+):[0-9]{1,5}$ ]] || return 1
+  # the sensor listens on IPv4; 'localhost' may resolve to ::1 first, where any local user can listen
+  [[ "$hostport" == localhost:* ]] && hostport="127.0.0.1:${hostport#localhost:}"
   printf '%s://%s' "$scheme" "$hostport"
 }
 
@@ -105,10 +112,8 @@ url_host() {
 }
 
 is_loopback() {
-  case "$(url_host "$1")" in
-    localhost|127.*|::1) return 0 ;;
-    *) return 1 ;;
-  esac
+  local host; host="$(url_host "$1")"
+  [[ "$host" =~ ^127\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ || "$host" == ::1 ]]
 }
 
 # The PEM certificate the sensor presents (empty if it cannot be reached over TLS).
@@ -125,6 +130,8 @@ fetch_cert() {
 spki_of() { openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64; }
 # the same format 'sentinelctl tls show' prints, so the two can be compared by eye
 fingerprint_of() { openssl x509 -noout -fingerprint -sha256 | sed 's/^.*=//'; }
+# key of this machine's own sensor certificate (empty when there is no sensor with HTTPS here)
+local_spki() { [ -r "$LOCAL_CERT" ] && spki_of < "$LOCAL_CERT" 2>/dev/null; }
 
 # Does the system already trust the sensor's certificate (an organisation certificate)?
 chain_trusted() { curl -s -o /dev/null --max-time 10 "$1/" 2>/dev/null; }
@@ -137,7 +144,9 @@ load_conf() {
   [ -f "$CONF_FILE" ] || return 1
   URL="$(sed -n 's/^URL=//p' "$CONF_FILE" | tail -1)"
   SPKI="$(sed -n 's/^SPKI=//p' "$CONF_FILE" | tail -1)"
-  [ -n "$URL" ]
+  [ -n "$URL" ] || return 1
+  # v2.19.0 saved https://localhost:PORT, which may reach ::1; check_pin re-verifies the key
+  URL="$(normalise_url "$URL")"
 }
 
 save_conf() {
@@ -163,18 +172,34 @@ connect() {
 
   if [ "$(url_scheme "$url")" = http ]; then
     reachable "$url" || fail "cannot reach $url (is the sensor running? check 'sentinelctl status')"
-    if ! is_loopback "$url"; then
+    if is_loopback "$url" && [ -n "$(local_spki)" ]; then
+      confirm "This machine's sensor uses HTTPS, but $url answered with plain HTTP.
+Another program may be listening on that port in place of the sensor.
+
+Connect anyway?" || fail "not connected"
+    elif is_loopback "$url"; then
+      confirm "$url uses plain HTTP, so it cannot be verified: another program on this
+machine could be answering in place of the sensor.
+
+Connect anyway?" || fail "not connected"
+    else
       confirm "$url uses plain HTTP: your password and the API traffic cross the network unencrypted.
 Turn HTTPS on with 'sudo sentinelctl tls renew' on the sensor.
 
-Connect anyway?" || exit 1
+Connect anyway?" || fail "not connected"
     fi
     SPKI=""
   elif chain_trusted "$url"; then
     SPKI=""   # an organisation certificate this machine already trusts: nothing to pin
   else
+    local own=""
     fp="$(printf '%s\n' "$pem" | fingerprint_of)"
-    if ! is_loopback "$url"; then
+    is_loopback "$url" && own="$(local_spki)"
+    if [ -n "$own" ]; then
+      # this machine's sensor: the served key must be the one sentinelctl published
+      [ "$(printf '%s\n' "$pem" | spki_of)" = "$own" ] || fail "The certificate on $url is not this machine's sensor certificate.
+Another program may be listening on that port in place of the sensor: not connected."
+    else
       confirm "The sensor at $url uses a self-signed certificate.
 
 Its SHA-256 fingerprint is:
@@ -196,9 +221,9 @@ On the sensor, run 'sentinelctl tls show'. Do the fingerprints match?" \
 first_run() {
   if reachable "https://127.0.0.1:$DEFAULT_PORT" || reachable "http://127.0.0.1:$DEFAULT_PORT"; then
     if [ -n "$(fetch_cert "https://127.0.0.1:$DEFAULT_PORT")" ]; then
-      connect "https://localhost:$DEFAULT_PORT"
+      connect "https://127.0.0.1:$DEFAULT_PORT"
     else
-      connect "http://localhost:$DEFAULT_PORT"
+      connect "http://127.0.0.1:$DEFAULT_PORT"
     fi
     return
   fi
@@ -215,7 +240,14 @@ choose() {
 
 # Before opening: a pinned self-signed key must still be the one the sensor presents.
 check_pin() {
-  local pem now
+  local pem now own=""
+  # this machine's sensor: the saved trust must match its published certificate
+  # (also catches a key pinned by v2.19.0 from whatever answered on localhost)
+  is_loopback "$URL" && own="$(local_spki)"
+  if [ -n "$own" ] && [ "$SPKI" != "$own" ]; then
+    fail "The saved connection to $URL does not match this machine's sensor certificate.
+Connect again: sentinel-console --connect $URL"
+  fi
   [ -n "$SPKI" ] || return 0
   pem="$(fetch_cert "$URL")"
   [ -n "$pem" ] || return 0   # unreachable: let the window show the connection error

@@ -155,6 +155,8 @@ verify_release_model() {
 }
 
 TLS_DIR="$ETC_DIR/tls"
+# world-readable copy of the public certificate: the desktop console checks the local sensor against it
+PUBLIC_CERT="${SENTINEL_PUBLIC_CERT:-/usr/local/share/sentineledgeai/sensor-cert.pem}"
 TLS_DAYS="${SENTINEL_TLS_DAYS:-825}"
 
 env_value() {
@@ -172,6 +174,13 @@ install_tls_pair() {
   install -m 640 -o root -g "$SERVICE_USER" "$key" "$TLS_DIR/key.pem.new"
   mv -f "$TLS_DIR/cert.pem.new" "$TLS_DIR/cert.pem"
   mv -f "$TLS_DIR/key.pem.new" "$TLS_DIR/key.pem"
+  publish_public_cert
+}
+
+publish_public_cert() {
+  [ -r "$TLS_DIR/cert.pem" ] || return 0
+  install -d -m 755 "$(dirname "$PUBLIC_CERT")"
+  install -m 644 -o root -g root "$TLS_DIR/cert.pem" "$PUBLIC_CERT"
 }
 
 new_self_signed_cert() {
@@ -285,6 +294,7 @@ install_desktop() {
   local release="$1"
   [ -d /usr/share/xsessions ] || [ -d /usr/share/wayland-sessions ] || return 0
   [ -f "$release/packaging/desktop/install.sh" ] || return 0
+  if tls_enabled; then publish_public_cert; else rm -f "$PUBLIC_CERT"; fi
   if bash "$release/packaging/desktop/install.sh" --system >/dev/null; then
     log "added 'SentinelEdgeAI Console' to the app menu"
   else
