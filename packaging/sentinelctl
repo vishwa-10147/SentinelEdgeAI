@@ -270,12 +270,26 @@ install_units() {
     install -m 644 "$unit" "$SYSTEMD_DIR/$(basename "$unit")"
   done
   install -m 755 "$release/packaging/sentinelctl" "$SBIN_DIR/sentinelctl"
+  install_desktop "$release"
   systemctl daemon-reload
   # the new release's own script knows its units; an older sentinelctl running this upgrade does not
   if [ "${SENTINEL_ENABLE_UNITS_SELF:-0}" != "1" ] && [ -x "$release/packaging/sentinelctl" ]; then
     SENTINEL_ENABLE_UNITS_SELF=1 "$release/packaging/sentinelctl" enable-units && return 0
   fi
   enable_units
+}
+
+install_desktop() {
+  # App-menu launcher for the console, only on devices with a graphical desktop
+  # (Raspberry Pi OS with desktop, not Lite). Other Linux machines: packaging/desktop/install.sh
+  local release="$1"
+  [ -d /usr/share/xsessions ] || [ -d /usr/share/wayland-sessions ] || return 0
+  [ -f "$release/packaging/desktop/install.sh" ] || return 0
+  if bash "$release/packaging/desktop/install.sh" --system >/dev/null; then
+    log "added 'SentinelEdgeAI Console' to the app menu"
+  else
+    log "note: could not add the console launcher to the app menu"
+  fi
 }
 
 enable_units() {

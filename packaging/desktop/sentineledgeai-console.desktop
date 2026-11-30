@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=SentinelEdgeAI Console
+GenericName=Network Security Console
+Comment=Alerts, devices and firewall of your SentinelEdgeAI sensor
+Exec=sentinel-console
+Icon=sentineledgeai
+Terminal=false
+Categories=Network;Security;Monitor;
+Keywords=sentinel;ids;firewall;network;security;
+StartupWMClass=sentineledgeai-console
+Actions=Connect;
+
+[Desktop Action Connect]
+Name=Connect to another sensor…
+Exec=sentinel-console --choose

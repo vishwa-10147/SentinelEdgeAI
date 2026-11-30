@@ -1,0 +1,278 @@
+#!/usr/bin/env bash
+# sentinel-console — open the SentinelEdgeAI console in its own desktop window.
+#
+#   sentinel-console                      open the console (first run: find or ask for the sensor)
+#   sentinel-console --connect ADDRESS    choose the sensor, e.g. 192.168.1.20 or https://pi.local:9000
+#   sentinel-console --choose             ask for a sensor address, connect, then open the console
+#   sentinel-console --show               print the saved sensor and its pinned certificate key
+#   sentinel-console --forget             forget the saved sensor and the window's browser profile
+#
+# The window is Chromium (or Chrome) in app mode, with its own profile under
+# ~/.config/sentineledgeai-console, so it does not share cookies or sessions with your browser.
+#
+# Self-signed certificates: on connect the sensor's certificate fingerprint is shown; compare
+# it with 'sentinelctl tls show' on the sensor. Once accepted, only that certificate key is
+# trusted (Chromium --ignore-certificate-errors-spki-list). If the sensor later presents a
+# different self-signed key, the window does not open until you connect again.
+set -uo pipefail
+
+APP_NAME="SentinelEdgeAI Console"
+DEFAULT_PORT="${SENTINEL_PORT:-9000}"
+CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/sentineledgeai-console"
+CONF_FILE="$CONF_DIR/console.conf"
+PROFILE_DIR="$CONF_DIR/profile"
+
+URL=""
+SPKI=""
+
+# ---------- messages: a dialog when there is a desktop, the terminal otherwise ----------
+
+have_gui() { { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; } && command -v zenity >/dev/null; }
+have_tty() { [ -t 0 ] && [ -t 1 ]; }
+
+say() {  # informational message
+  if have_tty; then printf '%s\n' "$*"
+  elif have_gui; then zenity --info --title="$APP_NAME" --no-wrap --text="$*" 2>/dev/null
+  fi
+}
+
+fail() {
+  if have_tty; then printf 'sentinel-console: %s\n' "$*" >&2
+  elif have_gui; then zenity --error --title="$APP_NAME" --no-wrap --text="$*" 2>/dev/null
+  elif command -v notify-send >/dev/null; then notify-send "$APP_NAME" "$*"
+  fi
+  exit 1
+}
+
+ask() {  # ask "question" [default] -> answer on stdout
+  local answer
+  if have_tty; then
+    read -r -p "$1 ${2:+[$2] }" answer || return 1
+    printf '%s' "${answer:-${2:-}}"
+  elif have_gui; then
+    zenity --entry --title="$APP_NAME" --text="$1" --entry-text="${2:-}" 2>/dev/null
+  else
+    return 1
+  fi
+}
+
+confirm() {  # confirm "question" -> 0 for yes
+  local answer
+  if have_tty; then
+    read -r -p "$* [y/N] " answer || return 1
+    [[ "$answer" =~ ^[Yy] ]]
+  elif have_gui; then
+    zenity --question --title="$APP_NAME" --no-wrap --text="$*" 2>/dev/null
+  else
+    return 1
+  fi
+}
+
+# ---------- addresses and certificates ----------
+
+# Normalise what the person typed: add a scheme and the default port, drop any path.
+# Without a scheme, https is assumed (the sensor's default since v2.x).
+normalise_url() {
+  local in="$1" scheme rest hostport
+  in="${in#"${in%%[![:space:]]*}"}"; in="${in%"${in##*[![:space:]]}"}"
+  case "$in" in
+    http://*)  scheme=http;  rest="${in#http://}" ;;
+    https://*) scheme=https; rest="${in#https://}" ;;
+    *://*)     return 1 ;;
+    *)         scheme=https; rest="$in" ;;
+  esac
+  hostport="${rest%%/*}"
+  [ -n "$hostport" ] || return 1
+  # add the port unless one is given ([v6]:port, host:port); a bare IPv6 address gets brackets
+  if [[ "$hostport" == \[*\]:* ]] || { [[ "$hostport" != *:*:* ]] && [[ "$hostport" == *:* ]]; }; then
+    :
+  elif [[ "$hostport" == \[*\] ]]; then
+    hostport="$hostport:$DEFAULT_PORT"
+  elif [[ "$hostport" == *:*:* ]]; then
+    hostport="[$hostport]:$DEFAULT_PORT"
+  else
+    hostport="$hostport:$DEFAULT_PORT"
+  fi
+  [[ "$hostport" =~ ^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+):[0-9]{1,5}$ ]] || return 1
+  printf '%s://%s' "$scheme" "$hostport"
+}
+
+url_scheme()   { printf '%s' "${1%%://*}"; }
+url_hostport() { printf '%s' "${1#*://}"; }
+url_host() {
+  local hp; hp="$(url_hostport "$1")"
+  hp="${hp%:*}"; hp="${hp#\[}"; printf '%s' "${hp%\]}"
+}
+
+is_loopback() {
+  case "$(url_host "$1")" in
+    localhost|127.*|::1) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# The PEM certificate the sensor presents (empty if it cannot be reached over TLS).
+fetch_cert() {
+  local url="$1" host sni=()
+  host="$(url_host "$url")"
+  # SNI only for names, never for IP addresses
+  if ! [[ "$host" =~ ^[0-9.]+$ || "$host" == *:* ]]; then sni=(-servername "$host"); fi
+  timeout 10 openssl s_client -connect "$(url_hostport "$url")" "${sni[@]}" </dev/null 2>/dev/null \
+    | openssl x509 2>/dev/null
+}
+
+# base64 SHA-256 of the certificate's public key: the value Chromium's SPKI flag takes
+spki_of() { openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64; }
+# the same format 'sentinelctl tls show' prints, so the two can be compared by eye
+fingerprint_of() { openssl x509 -noout -fingerprint -sha256 | sed 's/^.*=//'; }
+
+# Does the system already trust the sensor's certificate (an organisation certificate)?
+chain_trusted() { curl -s -o /dev/null --max-time 10 "$1/" 2>/dev/null; }
+
+reachable() { curl -s -k -o /dev/null --max-time 5 "$1/" 2>/dev/null; }
+
+# ---------- saved settings ----------
+
+load_conf() {
+  [ -f "$CONF_FILE" ] || return 1
+  URL="$(sed -n 's/^URL=//p' "$CONF_FILE" | tail -1)"
+  SPKI="$(sed -n 's/^SPKI=//p' "$CONF_FILE" | tail -1)"
+  [ -n "$URL" ]
+}
+
+save_conf() {
+  mkdir -p "$CONF_DIR" && chmod 700 "$CONF_DIR"
+  printf '# written by sentinel-console; change it with: sentinel-console --connect ADDRESS\nURL=%s\nSPKI=%s\n' \
+    "$URL" "$SPKI" > "$CONF_FILE.tmp" && mv -f "$CONF_FILE.tmp" "$CONF_FILE"
+}
+
+# ---------- connect: decide how to trust the sensor, then save ----------
+
+connect() {
+  local url="$1" pem fp
+  url="$(normalise_url "$url")" || fail "not a sensor address: $1 (examples: 192.168.1.20, pi.local, https://10.0.0.5:9000)"
+
+  if [ "$(url_scheme "$url")" = https ]; then
+    pem="$(fetch_cert "$url")"
+    if [ -z "$pem" ]; then
+      # maybe the sensor runs plain HTTP (SENTINEL_TLS_CERT empty)
+      local plain="http://$(url_hostport "$url")"
+      if reachable "$plain"; then url="$plain"; else fail "cannot reach $url (is the sensor running? check 'sentinelctl status')"; fi
+    fi
+  fi
+
+  if [ "$(url_scheme "$url")" = http ]; then
+    reachable "$url" || fail "cannot reach $url (is the sensor running? check 'sentinelctl status')"
+    if ! is_loopback "$url"; then
+      confirm "$url uses plain HTTP: your password and the API traffic cross the network unencrypted.
+Turn HTTPS on with 'sudo sentinelctl tls renew' on the sensor.
+
+Connect anyway?" || exit 1
+    fi
+    SPKI=""
+  elif chain_trusted "$url"; then
+    SPKI=""   # an organisation certificate this machine already trusts: nothing to pin
+  else
+    fp="$(printf '%s\n' "$pem" | fingerprint_of)"
+    if ! is_loopback "$url"; then
+      confirm "The sensor at $url uses a self-signed certificate.
+
+Its SHA-256 fingerprint is:
+$fp
+
+On the sensor, run 'sentinelctl tls show'. Do the fingerprints match?" \
+        || fail "not connected. If the fingerprints differ, someone may be intercepting the connection."
+    fi
+    SPKI="$(printf '%s\n' "$pem" | spki_of)"
+    [ -n "$SPKI" ] || fail "could not read the sensor's certificate key"
+  fi
+
+  URL="$url"
+  save_conf || fail "could not save $CONF_FILE"
+  say "Connected to $URL"
+}
+
+# First run: this machine if it runs a sensor, otherwise ask.
+first_run() {
+  if reachable "https://127.0.0.1:$DEFAULT_PORT" || reachable "http://127.0.0.1:$DEFAULT_PORT"; then
+    if [ -n "$(fetch_cert "https://127.0.0.1:$DEFAULT_PORT")" ]; then
+      connect "https://localhost:$DEFAULT_PORT"
+    else
+      connect "http://localhost:$DEFAULT_PORT"
+    fi
+    return
+  fi
+  choose
+}
+
+choose() {
+  local addr
+  addr="$(ask "Address of the SentinelEdgeAI sensor (for example 192.168.1.20 or pi.local):" "${URL:-}")" \
+    || fail "no sensor chosen; run: sentinel-console --connect ADDRESS"
+  [ -n "$addr" ] || fail "no sensor chosen; run: sentinel-console --connect ADDRESS"
+  connect "$addr"
+}
+
+# Before opening: a pinned self-signed key must still be the one the sensor presents.
+check_pin() {
+  local pem now
+  [ -n "$SPKI" ] || return 0
+  pem="$(fetch_cert "$URL")"
+  [ -n "$pem" ] || return 0   # unreachable: let the window show the connection error
+  now="$(printf '%s\n' "$pem" | spki_of)"
+  [ "$now" = "$SPKI" ] && return 0
+  fail "The sensor at $URL now presents a different certificate.
+
+If you ran 'sentinelctl tls renew' or imported a new certificate, connect again:
+    sentinel-console --connect $URL
+Otherwise someone may be intercepting the connection: do not sign in."
+}
+
+find_browser() {
+  local b
+  for b in ${SENTINEL_CONSOLE_BROWSER:-} chromium chromium-browser google-chrome-stable google-chrome brave-browser microsoft-edge; do
+    command -v "$b" >/dev/null && { printf '%s' "$b"; return 0; }
+  done
+  return 1
+}
+
+open_window() {
+  local browser args
+  browser="$(find_browser)" || fail "Chromium is needed for the console window.
+Install it with: sudo apt install chromium   (Raspberry Pi OS: chromium-browser)"
+  mkdir -p "$PROFILE_DIR" && chmod 700 "$CONF_DIR"
+  args=(--app="$URL/" --user-data-dir="$PROFILE_DIR" --class=sentineledgeai-console
+        --no-first-run --no-default-browser-check --window-size=1400,900)
+  [ -n "$SPKI" ] && args+=(--ignore-certificate-errors-spki-list="$SPKI")
+  exec "$browser" "${args[@]}"
+}
+
+usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+
+main() {
+  command -v openssl >/dev/null || fail "openssl is needed (sudo apt install openssl)"
+  command -v curl >/dev/null || fail "curl is needed (sudo apt install curl)"
+  case "${1:-}" in
+    "")
+      load_conf || first_run
+      check_pin
+      open_window ;;
+    --connect)
+      [ -n "${2:-}" ] || usage 1
+      connect "$2" ;;
+    --choose)
+      load_conf || true
+      choose
+      open_window ;;
+    --show)
+      if load_conf; then echo "sensor: $URL"; echo "pinned key: ${SPKI:-(none: HTTP or a trusted certificate)}"
+      else echo "no sensor saved; run: sentinel-console --connect ADDRESS"; fi ;;
+    --forget)
+      rm -rf "$CONF_DIR" && echo "forgot the saved sensor and the window profile" ;;
+    -h|--help) usage 0 ;;
+    *) usage 1 ;;
+  esac
+}
+
+# allow the test suite to source the functions without running anything
+[ "${SENTINEL_CONSOLE_SOURCE_ONLY:-0}" = "1" ] || main "$@"

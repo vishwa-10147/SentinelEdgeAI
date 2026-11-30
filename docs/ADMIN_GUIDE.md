@@ -31,6 +31,15 @@ Change later with `sudo sentinelctl preset <name>`, or edit the policy as YAML (
 4. The setup wizard asks for the network role, placement, capture interface and response mode.
 5. `sudo rm /etc/sentinel/initial-admin-password`
 
+### Desktop app (Linux and Raspberry Pi)
+
+The console can open in its own window from the app menu instead of a browser tab.
+
+- **On the sensor:** `sentinelctl install` adds **SentinelEdgeAI Console** to the app menu when the device has a desktop (Raspberry Pi OS with desktop, not Lite).
+- **On another Linux machine** (amd64 or arm64), copy `packaging/desktop/` from the package and run `bash install.sh`. That installs it for you only; `sudo bash install.sh --system` installs it for every user.
+
+The first time it starts, it connects to this machine's sensor, or asks for an address such as `192.168.1.20`. For a self-signed certificate it shows the SHA-256 fingerprint: compare it with `sentinelctl tls show` on the sensor before accepting. After that, only that certificate key is trusted. If the sensor later presents a different key, the window refuses to open until you connect again (`sentinel-console --connect ADDRESS`), for example after `sentinelctl tls renew`. Other commands are `sentinel-console --show` and `--forget`. It needs Chromium, `openssl` and `curl`, plus `zenity` for dialogs.
+
 ## 3. Network placement
 
 * **Passive (recommended first):** connect the capture interface to a switch mirror (SPAN) port. Detection only; blocks apply to traffic to and routed through the appliance.
