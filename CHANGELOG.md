@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+- `packaging/sentinelctl` and `packaging/desktop/sentinel-console` are executable again in the package (2.19.0 and 2.19.1 shipped them without the executable bit). With 2.19.x the only effect was that an upgrade enabled the services with the previous version's `sentinelctl`; 2.19 adds no services, so nothing was missed.
+
 ## [2.19.1] - 2026-11-30
 
 ### Security
