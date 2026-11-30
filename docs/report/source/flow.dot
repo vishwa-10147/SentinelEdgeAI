@@ -1,0 +1,23 @@
+digraph G { rankdir=TB; fontname="Helvetica"; node [fontname="Helvetica", fontsize=11, color="#2f5d8a", style=filled, fillcolor="#eef4fb"]; edge [fontname="Helvetica", fontsize=9, color="#444444"]; ranksep=0.32; nodesep=0.4;
+ node [shape=box, style="rounded,filled"];
+ s [label="Start", shape=oval, fillcolor="#e0f0e0", color="#2e7d32"];
+ a [label="Capture packet headers (AF_PACKET)"];
+ b [label="Update flow table by bidirectional 5-tuple"];
+ c [label="Flow idle > 30 s or evicted?", shape=diamond, style=filled, fillcolor="#fff6e0", color="#a36b00"];
+ d [label="Extract features: duration, total bytes,\ntotal packets, byte ratio, packet ratio"];
+ e [label="Run detectors in parallel:\nZ-score baseline | Isolation Forest | Autoencoder\nFingerprint & drift | Scan / brute force / beaconing /\nexfiltration / DNS / TLS / OT / intel"];
+ f [label="Fuse: risk = strongest + 5 x (extra kinds),\nconfidence = noisy-OR, map to MITRE ATT&CK"];
+ g [label="Risk >= 50 ?", shape=diamond, style=filled, fillcolor="#fff6e0", color="#a36b00"];
+ h [label="Log flow, update baselines\nand device profile"];
+ i [label="Raise alert with explanation;\nselect playbook step by risk"];
+ j [label="Protected host or not\nconfirmed?", shape=diamond, style=filled, fillcolor="#fff6e0", color="#a36b00"];
+ k [label="Alert only (no restriction)"];
+ l [label="Risk >= approval threshold?", shape=diamond, style=filled, fillcolor="#fff6e0", color="#a36b00"];
+ m [label="Queue for Operator approval"];
+ n [label="Apply action with TTL\n(dry run: record only)", fillcolor="#fde8e8", color="#aa3333"];
+ o [label="Store, stream to console,\nexport to SIEM", ];
+ e2 [label="End", shape=oval, fillcolor="#e0f0e0", color="#2e7d32"];
+ s->a->b->c; c->a [label="no"]; c->d [label="yes"]; d->e->f->g; g->h [label="no"]; g->i [label="yes"];
+ i->j; j->k [label="yes"]; j->l [label="no"]; l->m [label="yes"]; l->n [label="no"]; m->n [label="approved"];
+ h->o; k->o; n->o; o->e2;
+}

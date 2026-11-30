@@ -1,0 +1,13 @@
+digraph G { rankdir=LR; fontname="Helvetica"; node [fontname="Helvetica", fontsize=11, color="#2f5d8a", style=filled, fillcolor="#eef4fb"]; edge [fontname="Helvetica", fontsize=9, color="#444444"]; nodesep=0.5; ranksep=0.9;
+ net [shape=box, label="Network\n(devices, internet)", fillcolor="#fff6e0", color="#a36b00"];
+ admin [shape=box, label="Administrator /\nAnalyst", fillcolor="#fff6e0", color="#a36b00"];
+ siem [shape=box, label="SIEM / Ticketing /\nNotification services", fillcolor="#fff6e0", color="#a36b00"];
+ feeds [shape=box, label="Threat-intelligence\nfeeds (optional)", fillcolor="#fff6e0", color="#a36b00"];
+ p0 [shape=circle, width=2.2, fixedsize=true, label="0.0\nSentinelEdgeAI\nNetwork Detection\n& Response System", fillcolor="#e3eefa"];
+ net -> p0 [label="packet headers\n(mirror / inline)"];
+ p0 -> net [label="firewall rules:\nblock, contain,\nquarantine (TTL)"];
+ feeds -> p0 [label="STIX/TAXII\nindicators"];
+ admin -> p0 [label="credentials, policy,\napprovals, feedback"];
+ p0 -> admin [label="alerts, risk scores,\nexplanations, reports"];
+ p0 -> siem [label="syslog/CEF, webhooks,\ntickets, e-mail"];
+}

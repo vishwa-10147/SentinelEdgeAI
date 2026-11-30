@@ -1,0 +1,68 @@
+[
+  {
+    "id": "port_scan-1",
+    "kind": "port_scan",
+    "src": "10.0.0.66",
+    "start": 1700001800.0
+  },
+  {
+    "id": "host_sweep-2",
+    "kind": "host_sweep",
+    "src": "10.0.0.67",
+    "start": 1700002400.0
+  },
+  {
+    "id": "brute_force-3",
+    "kind": "brute_force",
+    "src": "10.0.0.68",
+    "start": 1700003000.0
+  },
+  {
+    "id": "beaconing-4",
+    "kind": "beaconing",
+    "src": "10.0.0.69",
+    "start": 1700000600.0
+  },
+  {
+    "id": "session_rhythm-5",
+    "kind": "session_rhythm",
+    "src": "10.0.0.70",
+    "start": 1700000600.0
+  },
+  {
+    "id": "dns_tunnel-6",
+    "kind": "dns_tunnel",
+    "src": "10.0.0.71",
+    "start": 1700004000.0
+  },
+  {
+    "id": "http_lolbin-7",
+    "kind": "http_lolbin",
+    "src": "10.0.0.72",
+    "start": 1700004500.0
+  },
+  {
+    "id": "kerberos_burst-8",
+    "kind": "kerberos_burst",
+    "src": "10.0.0.73",
+    "start": 1700005000.0
+  },
+  {
+    "id": "exfiltration-9",
+    "kind": "exfiltration",
+    "src": "10.0.0.74",
+    "start": 1700005500.0
+  },
+  {
+    "id": "exploit-10",
+    "kind": "exploit",
+    "src": "45.77.10.50",
+    "start": 1700006000.0
+  },
+  {
+    "id": "exploit-11",
+    "kind": "exploit",
+    "src": "45.77.10.51",
+    "start": 1700006300.0
+  }
+]

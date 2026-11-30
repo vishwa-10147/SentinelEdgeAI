@@ -1,0 +1,269 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{array}
+\usepackage{url}
+
+\begin{document}
+
+\title{SentinelEdgeAI: Explainable, Safety-Bounded Network Detection and Response on Low-Cost Edge Hardware}
+
+\author{
+\IEEEauthorblockN{Kokkireni Vishwa}
+\IEEEauthorblockA{Dept. of Computer Science and Engineering \\
+Mahatma Gandhi Institute of Technology (A) \\
+Hyderabad, India \\
+% e-mail address}
+\and
+\IEEEauthorblockN{Dr. P. Poornima}
+\IEEEauthorblockA{Dept. of Computer Science and Engineering \\
+Mahatma Gandhi Institute of Technology (A) \\
+Hyderabad, India \\
+% e-mail address}
+}
+
+\maketitle
+
+\begin{abstract}
+Small and medium organisations face the same network attacks as large enterprises but rarely have a security operations centre, and commercial network detection and response (NDR) products are too costly and complex for them. We present SentinelEdgeAI, an offline NDR appliance that runs on a Raspberry Pi 5, optionally paired with an NVIDIA Jetson Orin Nano. It assembles packet headers into bidirectional flows and analyses each flow with complementary detectors: per-device adaptive baselines with a Z-score test, an Isolation Forest, a reconstruction-error autoencoder, behavioural fingerprints with drift detection, and behaviour rules for scanning, credential guessing, beaconing, jittered command-and-control, exfiltration, DNS tunnelling and domain-generation algorithms. A fusion stage combines the detector outputs into a 0–100 risk score with a noisy-OR confidence, a confirmation rule, a MITRE ATT\&CK technique and a plain-language explanation. A graduated playbook then applies time-limited firewall rules under explicit safety bounds: dry run by default, protected infrastructure hosts, operator approval and fail-open behaviour. On CIC-IDS2017 the system detects brute force, port scanning and infiltration with 0.021–0.049\% false positives per benign flow. On a reproducible lab capture it detects 9 of 11 attacks, compared with 3 of 11 for Suricata 7 with 53,307 Emerging Threats rules on the same traffic, and the two systems detect complementary attacks. On a Raspberry Pi 5 it captures about 121,000 packets/s, decides on a flow in 0.26 ms and keeps memory bounded under a 322,000 packets/s SYN flood.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Intrusion detection, anomaly detection, network detection and response, edge computing, Isolation Forest, risk fusion, automated response, Raspberry Pi
+\end{IEEEkeywords}
+
+\section{Introduction}
+Ransomware, botnets and credential theft do not distinguish between large and small victims. Small and medium enterprises (SMEs), clinics, schools and operational-technology (OT) sites often have flat networks full of unmanaged devices such as cameras, printers and programmable logic controllers that cannot run endpoint agents, and nobody watching the traffic. Their protection is typically a router firewall and endpoint antivirus. Signature-based intrusion detection systems such as Snort~\cite{roesch} and Suricata detect known payloads but not behaviour that is malicious only in context, such as a camera that suddenly probes dozens of internal hosts. Commercial NDR platforms add behavioural analytics, but they assume a security team to triage alerts and decide on responses.
+
+Machine-learning network intrusion detection has been studied extensively~\cite{buczak,khraisat}, yet operational deployments remain rare. Sommer and Paxson~\cite{sommer} attribute this to the high cost of errors, the semantic gap between an anomaly and an actionable incident, and the diversity of real traffic, and Arp et al.~\cite{arp} document recurring evaluation pitfalls. Most prototypes stop at a classification score: they neither explain alerts nor respond to them, and they are seldom measured for throughput and safety on the hardware a small site can afford. Automatic response is particularly delicate, because a wrong rule on a gateway or a production controller can stop a site.
+
+This paper presents SentinelEdgeAI, an NDR appliance designed for networks without a security team. It runs fully on site on a Raspberry Pi 5 and sends no traffic data off the premises. Our contributions are:
+
+\begin{itemize}
+\item An end-to-end edge NDR architecture that combines unsupervised per-device models with narrow behaviour detectors, and that runs in real time on a Raspberry Pi 5 (about 121,000 packets/s, 0.26 ms per flow decision) with bounded memory under floods.
+\item A risk-fusion and confirmation scheme: the strongest signal plus a diversity bonus, a noisy-OR confidence over calibrated detector priors, and a confirmation rule that requires independent or repeated evidence before any automatic action. Every finding carries an explanation and a MITRE ATT\&CK technique~\cite{strom}.
+\item A safety-bounded graduated response (alert, rate limit, contain, block, quarantine) driven by a per-device trust score, with protected hosts, operator approval, expiring rules and fail-open behaviour.
+\item An evaluation on CIC-IDS2017~\cite{sharafaldin}, a same-traffic comparison with Suricata, and throughput and flood measurements on the target hardware, together with a description of the dataset artefacts we encountered.
+\end{itemize}
+
+\section{Related Work}
+\textbf{Signature and event-based NIDS.} Snort~\cite{roesch} matches packets against rule signatures, and Bro/Zeek~\cite{paxson} turns packets into protocol events that are analysed by policy scripts. Both are precise for known threats but need expert rule maintenance, and they do not learn normal behaviour. NIST SP 800-94~\cite{scarfone} describes passive and inline IDPS deployment, which our two placement modes follow.
+
+\textbf{Anomaly and ML-based NIDS.} Surveys~\cite{garcia,buczak,khraisat} cover statistical, clustering and learning-based anomaly detection and highlight high false-positive rates. The Isolation Forest~\cite{liu} isolates anomalies with short random-tree paths and needs no labels. Kitsune~\cite{mirsky} runs an ensemble of autoencoders online on a Raspberry Pi, and N-BaIoT~\cite{meidan} uses per-device autoencoders to detect IoT botnets such as Mirai~\cite{antonakakis17}. Deep supervised models~\cite{shone,vinayakumar} report high accuracy on labelled datasets, but labelled attacks are unavailable on a customer network and such models are hard to explain. These works focus on detection. Our system combines unsupervised models with behaviour rules, fuses their outputs with confirmation, and adds a bounded response.
+
+\textbf{Datasets and methodology.} CIC-IDS2017~\cite{sharafaldin} and UNSW-NB15~\cite{moustafa} are widely used, but Engelen et al.~\cite{engelen} found labelling and flow-construction errors in CIC-IDS2017, and Ring et al.~\cite{ring} conclude that no single dataset is fully realistic. Following Arp et al.~\cite{arp}, we report false positives per flow and per source, measure time to detect, and compare against a deployed baseline on identical traffic.
+
+\textbf{Response and trust.} Zero-trust architecture~\cite{rose} grants access based on continuously evaluated trust instead of network location. We use this idea to contain a misbehaving device to the peers and ports it normally uses, instead of disconnecting it. For supply-chain integrity we follow TUF~\cite{samuel} and Sigstore~\cite{newman} in signing releases, update channels and models.
+
+\section{System Design}
+\subsection{Architecture and Placement}
+SentinelEdgeAI has two roles (Fig. 1). The \emph{sensor} (Raspberry Pi 5) captures traffic, builds flows and features, and enforces firewall rules. The \emph{brain} scores, fuses, decides, stores and serves the console. It runs on a Jetson Orin Nano or, in the single-device profile, on the same Pi. The two roles communicate over mutual TLS. Commands to the sensor are Ed25519-signed with a sequence number and an expiry, and a sensor that loses its brain buffers features to disk and never blocks traffic because of the lost link. In \emph{passive} placement the sensor reads a switch mirror port and can alert but not stop traffic between other hosts. In \emph{inline} placement it bridges two ports and can enforce any action, protected by a fail-open watchdog.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{arch_paper.png}
+\caption{SentinelEdgeAI architecture: sensor and brain roles.}
+\label{fig:arch}
+\end{figure}
+
+\subsection{Capture, Flows and Features}
+An AF\_PACKET raw socket with an 8 MB buffer feeds a header parser written with Python's struct module. Only the roughly 3\% of packets that need deep inspection (DNS, DHCP, TLS ClientHello, HTTP request lines, Kerberos/LDAP/SMB and industrial protocols) reach Scapy-based dissectors. Packets are aggregated into bidirectional flows keyed by the unordered 5-tuple~\cite{hofstede}, and a flow ends after 30 s of inactivity. The table is kept in order of last activity and capped at 100,000 flows; when it is full, the least recently active flow is evicted and at most 500 evicted flows per second are still scored. With forward and backward bytes B\textsubscript{f}, B\textsubscript{b} and packets P\textsubscript{f}, P\textsubscript{b}, each flow yields its duration D, total bytes B = B\textsubscript{f} + B\textsubscript{b}, total packets P = P\textsubscript{f} + P\textsubscript{b}, and byte and packet ratios:
+
+\begin{equation}
+r_B=\frac{B_f}{B_f+B_b},\qquad r_P=\frac{P_f}{P_f+P_b}
+\label{eq:ratio}
+\end{equation}
+together with the packet rate, peers, ports and protocol metadata (DNS names, JA3/JA4 and SNI, JA4H, Active Directory operations, OT function codes).
+
+\subsection{Detectors}
+Each detector answers one narrow question, following~\cite{sommer} (Table I). \textbf{Per-device baseline.} For each (device, protocol) pair we keep the last N $\leq$ 500 values of D, B, P and r\textsubscript{B}. After a warm-up of 50 flows, each metric m is tested with
+
+\begin{equation}
+z_m=\frac{x_m-\mu_m}{\sigma_m},\quad S_A=\sum_{m}\mathbf{1}\left[|z_m|>3\right],\quad c_A=\min\left(\frac{S_A}{4},1\right)
+\label{eq:z}
+\end{equation}
+A seasonal baseline per (protocol, hour of day, feature), updated with Welford's method~\cite{welford}, supplies the most deviant features for the explanation. \textbf{Isolation Forest.} A 100-tree forest~\cite{liu} with 2\% contamination is trained on (D, B, P, r\textsubscript{B}) of normal flows. Its anomaly score is
+
+\begin{equation}
+s(x,n)=2^{-E[h(x)]/c(n)},\qquad c(n)=2H(n-1)-\frac{2(n-1)}{n}
+\label{eq:if}
+\end{equation}
+where h(x) is the path length of x and H is the harmonic number. Scikit-learn's per-sample prediction spends about 7 ms in dispatch overhead, so the fitted forest is flattened into arrays and walked directly. The flattened scorer is verified against scikit-learn at load time (identical labels on 3,000 flows). \textbf{Autoencoder.} An MLP with hidden layers 16-6-16 learns to reconstruct standardised log(1 + x) features. The ratio $\rho$ = e/$\tau$, where e is the mean squared reconstruction error and $\tau$ is the 99.5th percentile of training errors, yields a finding when $\rho$ $\geq$ 1.5, with a deliberately low prior probability of 0.5. \textbf{Fingerprint and drift.} Per-device peers, ports and averages detect new destinations and ports, packet-rate deviations, and long-term drift |$\bar{x}$ $-$ $\bar{x}$\textsubscript{ref}| / $\bar{x}$\textsubscript{ref} > 0.5.
+
+\begin{table}[t]
+\caption{Behaviour detectors (windows are per source)}
+\label{tab:det}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{|p{0.25\columnwidth}|p{0.49\columnwidth}|p{0.19\columnwidth}|}
+\hline
+\textbf{Detector} & \textbf{Rule} & \textbf{ATT\&CK} \\ \hline
+Port scan / sweep & $\geq$ 20 ports on one host, or $\geq$ 15 internal hosts on one port, in 60 s & T1046 / T1018 \\ \hline
+Brute force & $\geq$ 10 short ($\leq$ 5 s, $\leq$ 5 kB) sessions to an auth port in 120 s, with fast or irregular gaps & T1110 \\ \hline
+Beaconing & $\geq$ 8 connections, period $\geq$ 5 s, gap CV $\leq$ 0.15 & T1071 \\ \hline
+Session rhythm & $\geq$ 10 sessions of near-constant size (CV $\leq$ 0.05) at jittered intervals & T1071.001 \\ \hline
+Exfiltration & $\geq$ 5 MB out, $\geq$ 10$\times$ more out than in, to an external host (new host: higher severity) & T1048 \\ \hline
+DNS tunnel & $\geq$ 30 unique long or high-entropy (H $\geq$ 3.5) subdomains of one domain in 60 s & T1071.004 \\ \hline
+DGA & $\geq$ 10 random-looking names (score $\geq$ 0.6), NXDOMAIN ratio $\geq$ 0.5 & T1568.002 \\ \hline
+AD / TLS / HTTP / OT & Kerberoasting bursts, LDAP enumeration, known-bad JA3/JA4, download cradles, new PLC masters and writes & T1558, T1087, T1105, ICS \\ \hline
+\end{tabular}
+\end{table}
+
+\textbf{Behaviour rules.} Table I lists the rule-based detectors. Beaconing uses the coefficient of variation CV = $\sigma$\textsubscript{$\Delta$t}/$\mu$\textsubscript{$\Delta$t} of the inter-connection gaps. Command-and-control implants randomise their timing to defeat this test, but each check-in still exchanges a near-identical number of bytes, so the session-rhythm detector tests the CV of session sizes instead. The DGA score of a label $\ell$ combines Shannon entropy with vowel, digit and consonant-run features~\cite{antonakakis12}:
+
+\begin{equation}
+\begin{aligned}
+&\mathrm{DGA}(\ell)=0.45\min\left(1,\frac{H(\ell)-2.8}{1.2}\right)+v_\ell\\
+&\quad +\min(0.15,d_\ell)+0.1\,\mathbf{1}_{run\geq5}+0.1\,\mathbf{1}_{|\ell|\geq14}
+\end{aligned}
+\label{eq:dga}
+\end{equation}
+\subsection{Risk Fusion, Confirmation and Explanation}
+For each flow the engine computes R\textsubscript{E} = min(100, 15S\textsubscript{A} + 20M + 25F + 10S\textsubscript{B} + W\textsubscript{c}), where M is the Isolation Forest verdict, F the drift flag, S\textsubscript{B} $\in$ \{0,\ldots{},3\} the fingerprint deviation and W\textsubscript{c} a weight for the coarse flow class. Over a 10-minute window per source, with k distinct finding kinds of severity sev\textsubscript{f}, the fused risk is the strongest signal plus a bonus for diversity:
+
+\begin{equation}
+R=\min\left(100,\ \max\left(R_E,\max_f sev_f\right)+5\max(0,k-1)\right)
+\label{eq:risk}
+\end{equation}
+Each signal i carries a calibrated probability p\textsubscript{i}: the detector's prior precision, which analyst feedback recalibrates. The engine's own, uncalibrated signal counts at half weight, p\textsubscript{E} = min(0.95, 0.5c\textsubscript{A} + R\textsubscript{E}/400). The confidence is the noisy-OR
+
+\begin{equation}
+C=1-\prod_{i}\left(1-p_i\right)
+\label{eq:conf}
+\end{equation}
+A result is \textbf{confirmed}, and only then eligible for automatic enforcement, when C $\geq$ 0.8 and either two independent signal kinds agree, a finding repeats within the window, or one finding has calibrated precision $\geq$ 0.9. A single odd flow therefore never triggers a block. Each result carries the lead ATT\&CK technique, the evidence of every finding (e.g., ``37 distinct ports probed on 10.0.0.5 within 60 s''), and the features that deviate most from the seasonal baseline. Detection uses no language model, so its explanations cannot be manipulated through crafted traffic text.
+
+\subsection{Trust Score and Graduated Response}
+Each device has a trust score T $\in$ [0, 100] with reasons. It starts at 50, gains up to +20 for identity (MAC, vendor, hostname) and up to +20 for tenure, and is penalised for alerts in the last 7 days. Only the strongest alert of each kind counts, decayed with a 24-hour half-life, and kinds that an analyst marked as false positives are ignored. With identity bonus I, d days of tenure and alert risk r\textsubscript{a} at age $\Delta$t\textsubscript{a}:
+
+\begin{equation}
+\begin{aligned}
+&T=\mathrm{clip}\left(50+I+\min(20,2d)-\Phi,\ 0,\ 100\right)\\
+&\quad \Phi=\min\left(80,\sum_{\kappa}\max_{a\in\kappa}\frac{30\,r_a}{100}\,0.5^{\Delta t_a/24h}\right)
+\end{aligned}
+\label{eq:trust}
+\end{equation}
+Following zero trust~\cite{rose}, an untrusted device (T < 40) with a learned peer profile is \emph{contained}: it may reach only the peers and ports it normally uses. The default playbook alerts from R $\geq$ 50, rate-limits from 65 (10 min), blocks from 75 (1 h) and quarantines from 90 (24 h, DNS/DHCP and a notice page only). A source with three or more detections in 10 minutes moves up one step, and steps from R $\geq$ 75 wait for operator approval. Rules are applied with nftables or iptables for IPv4 and IPv6, and five safety bounds apply: a dry run by default, automatically discovered protected hosts (gateway, DNS, DHCP, the appliance itself and management hosts) that are never restricted, a time-to-live on every rule, a rollback guard that removes all rules if the service becomes unhealthy, and a fail-open watchdog.
+
+\subsection{Model and Platform Integrity}
+Models are Ed25519-signed and progress from \emph{shadow} (scored but never acted on) to \emph{canary} to \emph{active}, with one-step rollback; a model with an invalid signature is refused. The autoencoder can be trained across sites with federated averaging~\cite{mcmahan}. Releases are reproducible and signed with Sigstore~\cite{newman}, and update channels follow TUF-style signed metadata~\cite{samuel}. The management API (176 endpoints) enforces four roles, a test verifies the required role of every endpoint, operators must use TOTP multi-factor authentication, OIDC, SAML and LDAP sign-in are supported, and the audit log is hash-chained.
+
+\section{Implementation}
+The system is written in Python 3.11+ (FastAPI, scikit-learn, NumPy, cryptography) with a React console, and it runs as hardened systemd services. Storage is SQLite on a single device or PostgreSQL for high availability and multi-site fleets. Detector outputs can be exported as syslog/CEF, signed webhooks and JSON lines, and the system integrates with Jira, ServiceNow and TheHive. Suricata or Zeek output can be ingested as one more detector. The test suite has 1,084 tests: unit tests, real-kernel enforcement tests in Linux network namespaces, and live tests against Keycloak, Elasticsearch and TheHive. On a Raspberry Pi 5, 1,076 pass and 8 are skipped because they need external services.
+
+\section{Evaluation}
+All measurements were taken on a Raspberry Pi 5 (8 GB) with Python 3.13. Detection is scored per attack \emph{instance}: an instance counts as detected when a finding of the matching class is raised for the attacking source after the attack starts. We report the time to detect (TTD), false positives per benign flow, and the share of benign sources that raise any finding.
+
+\subsection{Synthetic Regression Set}
+A labelled synthetic network (seed 7; 78,334 events, 73,023 benign, 42 attacks in seven classes) is replayed through the detectors as a regression test. All 42 attacks were detected and no benign source was alerted. Median TTD ranged from 0 s (exfiltration) and 2.4 s (port scan) to 837 s (beaconing). Decision latency was 0.049 ms at p50 and 0.416 ms at p99. Because the set was generated by the authors, it shows that the detectors work as designed, not real-world accuracy.
+
+\subsection{CIC-IDS2017}
+We replayed the four CIC-IDS2017 days whose attacks are visible to flow behaviour, using the TrafficLabelling files, which retain addresses and timestamps (Table II). Brute force, the port scan and the infiltration were detected, and four of eight Ares bots were found by the beaconing detector. False positives were 0.021–0.049\% per benign flow. Per source, 0.3–1.6\% of benign hosts raised at least one finding over a day. Most of these are low-severity new-device or single-signal findings that do not meet the confirmation rule. Per-flow latency was 0.04 ms at p50 and 0.2 ms at p99.
+
+\begin{table}[t]
+\caption{CIC-IDS2017 results (TrafficLabelling flows)}
+\label{tab:cic}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{|p{0.28\columnwidth}|p{0.13\columnwidth}|p{0.09\columnwidth}|p{0.15\columnwidth}|p{0.12\columnwidth}|p{0.16\columnwidth}|}
+\hline
+\textbf{Day / attack} & \textbf{Flows} & \textbf{Det.} & \textbf{TTD} & \textbf{FP/flow} & \textbf{Benign src.} \\ \hline
+Tue / brute force & 445,909 & 1/1 & 114 s & 0.041\% & 1.6\% \\ \hline
+Fri PM / port scan & 286,467 & 1/1 & 42 s\textsuperscript{\dag} & 0.024\% & 0.5\% \\ \hline
+Thu PM / infiltration & 288,602 & 1/1 & 846 s & 0.049\% & 0.5\% \\ \hline
+Fri AM / bot (Ares) & 191,033 & 4/8 & 67 min\textsuperscript{\ddag} & 0.021\% & 0.3\% \\ \hline
+\end{tabular}
+\\[2pt]\parbox{\columnwidth}{\scriptsize \textsuperscript{\dag} After the actual scan starts; the CIC label marks an earlier port-80 flow as the attack start, so the harness reports 6,337 s. \textsuperscript{\ddag} Median.}
+\end{table}
+
+Two dataset artefacts affect these numbers, consistent with~\cite{engelen}. First, CIC labels an ordinary port-80 flow from the attacker as ``PortScan'' at 13:05, while the actual scan of about 1,000 ports starts at 14:50; our first finding is at 14:50:42. Second, the CSV timestamps have minute resolution, which destroys the sub-minute regularity that beaconing detection relies on and is the main reason only half of the bots were found. On live traffic the engine uses exact packet times. DoS and web attacks were not scored: they require volume limits or payload signatures.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig4_4_ttd.png}
+\caption{Time to detect on CIC-IDS2017 (log scale). *Port-scan time measured from the actual scan start.}
+\label{fig:ttd}
+\end{figure}
+
+\subsection{Same-Traffic Comparison with Suricata}
+To compare behaviour and signature detection on identical input, we generated a reproducible two-hour lab capture (117,370 packets, seed 11). It contains five office hosts using TLS 1.3, DNS and a file server, and eleven attacks, and it is built packet by packet with real TCP handshakes, ClientHellos, DNS, HTTP and Kerberos. SentinelEdgeAI replayed it through the live flow table and per-packet dispatch. Suricata 7.0.17 read the same file with 53,307 Emerging Threats Open rules (Table III).
+
+\begin{table}[t]
+\caption{Lab capture: SentinelEdgeAI vs. Suricata 7 + ET Open}
+\label{tab:lab}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{|p{0.47\columnwidth}|p{0.23\columnwidth}|p{0.23\columnwidth}|}
+\hline
+\textbf{Attack} & \textbf{Ours (TTD)} & \textbf{Suricata} \\ \hline
+Port scan (400 ports) & 1 s & – \\ \hline
+Host sweep (445 on 100 hosts) & 3 s & – \\ \hline
+SSH password guessing & 20 s & – \\ \hline
+HTTPS beaconing, 60 s, 1\% jitter & 7 min & – \\ \hline
+Jittered check-ins ($\pm$50\%) & 10 min & – \\ \hline
+DNS tunnelling (150 TXT) & 15 s & – \\ \hline
+Kerberoasting (40 tickets/30 s) & 22 s & – \\ \hline
+8 MB upload to new host & 4 s & – \\ \hline
+PowerShell download (HTTP) & at once & at once \\ \hline
+Log4Shell attempt & – & at once \\ \hline
+SQL injection (sqlmap) & – & at once \\ \hline
+\textbf{Detected / benign hosts alerted} & \textbf{9/11 / 0} & \textbf{3/11 / 0} \\ \hline
+\end{tabular}
+\end{table}
+
+The two systems are complementary. SentinelEdgeAI finds behaviour (reconnaissance, guessing, beaconing, tunnelling, bursts and exfiltration) without signatures, while Suricata finds known-bad payloads (exploits and attack tools) that behaviour alone does not reveal. Because we wrote the capture, this comparison shows what each system is designed to see rather than accuracy on a real network. It supports running both systems together, which our design allows by ingesting Suricata alerts as one more detector.
+
+\subsection{Throughput, Latency and Flood Resilience}
+On synthetic mixed traffic (85\% TCP/443, 12\% UDP, 3\% DNS), the AF\_PACKET path parses 511,768 frames/s and sustains about 121,000 packets/s end to end, compared with about 4,900 packets/s for a Scapy-only path. Compiling the Isolation Forest and running the timeout scan once per second instead of on every packet raised the full per-flow decision rate (features, baselines, forest, detectors and fusion) from 124 to 3,843 flows/s, or 0.26 ms per flow. A Pi 5 sensor therefore handles roughly 0.5–1 Gb/s of typical traffic. For flood resilience, we sent a spoofed-source SYN flood at 322,000 packets/s from a second network namespace into the real engine. With bounded tables, memory rose from 244 MB to about 460 MB after 180 s and levelled off. The flow table held at its 100,000-flow cap while 18.5 million flows were evicted, and the operator received a single overload alert. Without the bounds, memory reached 1,218 MB within 40 s and was still rising (Fig. 3).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig4_7_flood.png}
+\caption{Engine memory under a spoofed-source SYN flood, before and after bounding per-source state (measured start and end points).}
+\label{fig:flood}
+\end{figure}
+
+\section{Discussion and Limitations}
+Narrow, explainable detectors combined with confirmation-based fusion detect the network-visible stages of an intrusion (reconnaissance, credential attacks, command and control and exfiltration) with low per-flow false-positive rates and sub-millisecond decisions on inexpensive hardware. Their findings complement those of signature engines. The main limitations are as follows. The synthetic and lab sets were produced by the authors. CIC-IDS2017 timestamps and labels understate beaconing detection. DoS and exploit payloads need rate limits or signatures. Passive placement cannot stop traffic. Throughput is bounded at about 120,000 packets/s on a Pi 5. Field validation (an external penetration test, a multi-site beta and a 72-hour inline soak) and GPU sequence and graph models on the Jetson remain future work, as do evaluations on UNSW-NB15~\cite{moustafa}, CIC-IoT2023 and real enterprise and OT captures.
+
+\section{Conclusion}
+We presented SentinelEdgeAI, an offline network detection and response appliance for organisations without a security team. Per-device unsupervised models and behaviour detectors feed a risk-fusion stage that produces a calibrated, confirmed and explained risk score. A trust-driven graduated playbook responds within explicit safety bounds. On a Raspberry Pi 5 the system detects brute force, scanning and infiltration in CIC-IDS2017 with 0.02–0.05\% false positives per benign flow. It detects 9 of 11 attacks on a lab capture where Suricata detects a complementary 3 of 11, and it sustains about 121,000 packets/s with bounded memory under floods. These results indicate that behaviour-based detection with safe automatic response is practical on low-cost edge hardware.
+
+\begin{thebibliography}{00}
+\bibitem{roesch} M. Roesch, ``Snort—Lightweight intrusion detection for networks,'' in \emph{Proc. 13th USENIX Conf. System Administration (LISA)}, 1999, pp. 229–238.
+\bibitem{buczak} A. L. Buczak and E. Guven, ``A survey of data mining and machine learning methods for cyber security intrusion detection,'' \emph{IEEE Commun. Surveys Tuts.}, vol. 18, no. 2, pp. 1153–1176, 2016.
+\bibitem{khraisat} A. Khraisat, I. Gondal, P. Vamplew, and J. Kamruzzaman, ``Survey of intrusion detection systems: Techniques, datasets and challenges,'' \emph{Cybersecurity}, vol. 2, Art. no. 20, 2019.
+\bibitem{sommer} R. Sommer and V. Paxson, ``Outside the closed world: On using machine learning for network intrusion detection,'' in \emph{Proc. IEEE Symp. Security and Privacy}, 2010, pp. 305–316.
+\bibitem{arp} D. Arp \emph{et al.}, ``Dos and don'ts of machine learning in computer security,'' in \emph{Proc. 31st USENIX Security Symp.}, 2022, pp. 3971–3988.
+\bibitem{strom} B. E. Strom, A. Applebaum, D. P. Miller, K. C. Nickels, A. G. Pennington, and C. B. Thomas, ``MITRE ATT\&CK: Design and philosophy,'' The MITRE Corporation, Tech. Rep. MTR180475, 2018.
+\bibitem{sharafaldin} I. Sharafaldin, A. H. Lashkari, and A. A. Ghorbani, ``Toward generating a new intrusion detection dataset and intrusion traffic characterization,'' in \emph{Proc. 4th Int. Conf. Inf. Syst. Security Privacy (ICISSP)}, 2018, pp. 108–116.
+\bibitem{paxson} V. Paxson, ``Bro: A system for detecting network intruders in real-time,'' \emph{Comput. Netw.}, vol. 31, no. 23–24, pp. 2435–2463, 1999.
+\bibitem{scarfone} K. Scarfone and P. Mell, ``Guide to intrusion detection and prevention systems (IDPS),'' NIST, Gaithersburg, MD, USA, SP 800-94, 2007.
+\bibitem{garcia} P. García-Teodoro, J. Díaz-Verdejo, G. Maciá-Fernández, and E. Vázquez, ``Anomaly-based network intrusion detection: Techniques, systems and challenges,'' \emph{Comput. Security}, vol. 28, no. 1–2, pp. 18–28, 2009.
+\bibitem{liu} F. T. Liu, K. M. Ting, and Z.-H. Zhou, ``Isolation forest,'' in \emph{Proc. 8th IEEE Int. Conf. Data Mining (ICDM)}, 2008, pp. 413–422.
+\bibitem{mirsky} Y. Mirsky, T. Doitshman, Y. Elovici, and A. Shabtai, ``Kitsune: An ensemble of autoencoders for online network intrusion detection,'' in \emph{Proc. Netw. Distrib. Syst. Security Symp. (NDSS)}, 2018.
+\bibitem{meidan} Y. Meidan \emph{et al.}, ``N-BaIoT—Network-based detection of IoT botnet attacks using deep autoencoders,'' \emph{IEEE Pervasive Comput.}, vol. 17, no. 3, pp. 12–22, 2018.
+\bibitem{antonakakis17} M. Antonakakis \emph{et al.}, ``Understanding the Mirai botnet,'' in \emph{Proc. 26th USENIX Security Symp.}, 2017, pp. 1093–1110.
+\bibitem{shone} N. Shone, T. N. Ngoc, V. D. Phai, and Q. Shi, ``A deep learning approach to network intrusion detection,'' \emph{IEEE Trans. Emerg. Topics Comput. Intell.}, vol. 2, no. 1, pp. 41–50, 2018.
+\bibitem{vinayakumar} R. Vinayakumar, M. Alazab, K. P. Soman, P. Poornachandran, A. Al-Nemrat, and S. Venkatraman, ``Deep learning approach for intelligent intrusion detection system,'' \emph{IEEE Access}, vol. 7, pp. 41525–41550, 2019.
+\bibitem{moustafa} N. Moustafa and J. Slay, ``UNSW-NB15: A comprehensive data set for network intrusion detection systems,'' in \emph{Proc. Military Commun. Inf. Syst. Conf. (MilCIS)}, 2015.
+\bibitem{engelen} G. Engelen, V. Rimmer, and W. Joosen, ``Troubleshooting an intrusion detection dataset: The CICIDS2017 case study,'' in \emph{Proc. IEEE Security and Privacy Workshops (SPW)}, 2021, pp. 7–12.
+\bibitem{ring} M. Ring, S. Wunderlich, D. Scheuring, D. Landes, and A. Hotho, ``A survey of network-based intrusion detection data sets,'' \emph{Comput. Security}, vol. 86, pp. 147–167, 2019.
+\bibitem{rose} S. Rose, O. Borchert, S. Mitchell, and S. Connelly, ``Zero trust architecture,'' NIST, Gaithersburg, MD, USA, SP 800-207, 2020.
+\bibitem{samuel} J. Samuel, N. Mathewson, J. Cappos, and R. Dingledine, ``Survivable key compromise in software update systems,'' in \emph{Proc. 17th ACM Conf. Comput. Commun. Security (CCS)}, 2010, pp. 61–72.
+\bibitem{newman} Z. Newman, J. S. Meyers, and S. Torres-Arias, ``Sigstore: Software signing for everybody,'' in \emph{Proc. ACM SIGSAC Conf. Comput. Commun. Security (CCS)}, 2022, pp. 2353–2367.
+\bibitem{hofstede} R. Hofstede \emph{et al.}, ``Flow monitoring explained: From packet capture to data analysis with NetFlow and IPFIX,'' \emph{IEEE Commun. Surveys Tuts.}, vol. 16, no. 4, pp. 2037–2064, 2014.
+\bibitem{welford} B. P. Welford, ``Note on a method for calculating corrected sums of squares and products,'' \emph{Technometrics}, vol. 4, no. 3, pp. 419–420, 1962.
+\bibitem{antonakakis12} M. Antonakakis \emph{et al.}, ``From throw-away traffic to bots: Detecting the rise of DGA-based malware,'' in \emph{Proc. 21st USENIX Security Symp.}, 2012, pp. 491–506.
+\bibitem{mcmahan} B. McMahan, E. Moore, D. Ramage, S. Hampson, and B. A. y Arcas, ``Communication-efficient learning of deep networks from decentralized data,'' in \emph{Proc. 20th Int. Conf. Artif. Intell. Statist. (AISTATS)}, 2017, pp. 1273–1282.
+\end{thebibliography}
+
+\end{document}

@@ -245,7 +245,7 @@ certification. Full plan and exit criteria: [PLAN.md](PLAN.md).
 | Installing and operating | [Admin guide](docs/ADMIN_GUIDE.md) · [Runbooks](docs/RUNBOOKS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) |
 | Integrating | [API reference](docs/API.md) (generated) · [Extensions](docs/EXTENSIONS.md) · [Elastic](deploy/elastic/filebeat.yml) |
 | Deploying | [Pi](deploy/pi/README.md) · [Jetson](deploy/jetson/README.md) · [Hosted fleet](deploy/fleet-hosted/README.md) · [Monitoring](deploy/monitoring/README.md) · [Hardware](hardware/sentineledge-duo/BUILD_GUIDE.md) |
-| Evidence | [Evaluation](docs/EVALUATION.md) · [Performance](docs/PERFORMANCE.md) · [Pen-test scope](docs/PENTEST_SCOPE.md) · [Beta programme](docs/BETA_PROGRAM.md) |
+| Evidence | [Evaluation](docs/EVALUATION.md) · [Performance](docs/PERFORMANCE.md) · [Pen-test scope](docs/PENTEST_SCOPE.md) · [Beta programme](docs/BETA_PROGRAM.md) · [Paper and report](docs/PUBLICATIONS.md) |
 | Security | [SECURITY.md](SECURITY.md) · [CHANGELOG.md](CHANGELOG.md) |
 
 ---

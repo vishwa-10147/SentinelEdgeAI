@@ -1,0 +1,12 @@
+digraph G { rankdir=TB; fontname="Helvetica"; node [fontname="Helvetica", fontsize=11, color="#2f5d8a", style=filled, fillcolor="#eef4fb"]; edge [fontname="Helvetica", fontsize=9, color="#444444"]; nodesep=0.3;
+ node [shape=box, style="rounded,filled"];
+ r [label="Fused risk\nscore R", shape=oval];
+ a [label="ALERT\nR >= 50", fillcolor="#fff9d6"];
+ b [label="RATE LIMIT\nR >= 65\nTTL 10 min", fillcolor="#ffe9c7"];
+ c [label="CONTAIN\nlearned peers only", fillcolor="#ffdcc0"];
+ d [label="BLOCK\nR >= 75\nTTL 1 h", fillcolor="#fbc8c0"];
+ e [label="QUARANTINE\nR >= 90\nTTL 24 h", fillcolor="#f2a7a7"];
+ r -> a -> b -> c -> d -> e; e -> d [style=invis]; a -> b [label=" escalate one step if >= 3 detections in 10 min", fontsize=9, style=invis];
+ g [label="Safety gates:\nprotected hosts never restricted\nOperator approval from R >= 75\nevery rule expires (TTL)\nfail-open watchdog, one-click rollback\n\nEscalation: >= 3 detections of a source\nin 10 min moves it up one step", shape=note, fillcolor="#f4f4f4", color="#666666"];
+ d -> g [style=dashed, arrowhead=none];
+}

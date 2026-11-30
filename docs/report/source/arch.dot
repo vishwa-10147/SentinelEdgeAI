@@ -1,0 +1,34 @@
+digraph G {
+ rankdir=TB; nodesep=0.35; ranksep=0.45; fontname="Helvetica"; bgcolor=white;
+ node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11, fillcolor="#eef4fb", color="#2f5d8a"];
+ edge [color="#444444", fontname="Helvetica", fontsize=9];
+ users [label="Administrator / Analyst\n(web browser, HTTPS)", fillcolor="#fff6e0", color="#a36b00"];
+ net [label="Network traffic\n(switch mirror port  or  inline bridge)", fillcolor="#fff6e0", color="#a36b00"];
+ subgraph cluster_sensor { label="SENSOR  -  Raspberry Pi 5"; style="rounded,dashed"; color="#2f5d8a"; fontsize=12;
+   cap [label="Packet Capture\nAF_PACKET fast path / Scapy"];
+   flow [label="Flow Table\n5-tuple, 30 s idle timeout"];
+   feat [label="Feature Extraction\nbytes, packets, duration, ratios"];
+   pkt [label="Per-packet Dispatch\nDNS, TLS, HTTP, SMB/Kerberos, OT"];
+   enf [label="Enforcement\nnftables / iptables, watchdog", fillcolor="#fde8e8", color="#aa3333"];
+   buf [label="Offline Disk Buffer"];
+ }
+ subgraph cluster_brain { label="BRAIN  -  Jetson Orin Nano (or the Pi itself)"; style="rounded,dashed"; color="#2f5d8a"; fontsize=12;
+   det [label="Detection Layer\nAdaptive baseline + Z-score | Isolation Forest\nAutoencoder | Behavioural fingerprint\nAttack detectors | Threat intelligence"];
+   fus [label="Risk Fusion & Confirmation\nrisk 0-100, noisy-OR confidence,\nMITRE ATT&CK, explanation"];
+   play [label="Graduated Response Playbook\nalert > rate limit > contain > block > quarantine\nprotected hosts, approval gate, TTL"];
+   store [label="Storage\nSQLite / PostgreSQL, audit log"];
+   api [label="FastAPI REST API + WebSocket\nauth, RBAC, MFA, SSO"];
+   ui [label="React Console\nnetwork map, incidents, trust, OT"];
+   integ [label="Integrations\nSIEM, tickets, notifications, reports"];
+   reg [label="Signed Model Registry\nshadow > canary > active"];
+ }
+ fleet [label="Fleet Console (optional)\nmulti-site, federated learning", fillcolor="#eaf7ea", color="#2e7d32"];
+ net -> cap -> flow -> feat -> det;
+ cap -> pkt -> det;
+ det -> fus -> play;
+ reg -> det [style=dashed, label="verified\nmodels"];
+ play -> enf [label=" signed, expiring\n commands (mTLS)", color="#aa3333", fontcolor="#aa3333"];
+ fus -> store; play -> store; store -> api; api -> ui; users -> ui [dir=both];
+ api -> integ; feat -> buf [style=dotted, label="brain offline"];
+ store -> fleet [style=dashed];
+}

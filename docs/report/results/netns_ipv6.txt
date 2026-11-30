@@ -1,0 +1,31 @@
+baseline
+  ok   device reaches peer tcp/80
+  ok   device reaches peer tcp/22
+  ok   device reaches other tcp/80
+containment (IPv6)
+  ok   an IPv6 device without a profile is refused
+  ok   contained device still reaches its learned peer tcp/80 (neighbour discovery passes)
+  ok   contained device cannot reach peer tcp/22 (not learned)
+  ok   contained device cannot reach other tcp/80 (internal, not learned)
+  ok   others can still connect to the contained device (replies pass)
+  ok   the kernel holds the device in contain6
+  ok   release restores other tcp/80
+quarantine (IPv6)
+  ok   quarantined device cannot reach peer tcp/80
+  ok   quarantined device still reaches the quarantine page (neighbour discovery passes)
+  ok   nothing new reaches the quarantined device
+  ok   release restores peer tcp/80
+OT segmentation (IPv6)
+  ok   the allowed master reaches the PLC's Modbus port
+  ok   another host cannot reach the PLC's Modbus port
+  ok   other ports of the PLC are not guarded
+  ok   the drop counter saw the refused connection
+rollback
+  ok   contained again
+  ok   rollback restores other tcp/80
+
+20 passed, 0 failed
+
+real	0m15.084s
+user	0m1.839s
+sys	0m0.392s

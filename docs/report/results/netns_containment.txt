@@ -1,0 +1,21 @@
+baseline
+  ok   device reaches peer tcp/80
+  ok   device reaches peer tcp/22
+  ok   device reaches other tcp/80
+contain
+  ok   a device without a profile is refused
+  ok   contained device still reaches its learned peer tcp/80
+  ok   contained device cannot reach peer tcp/22 (not learned)
+  ok   contained device cannot reach other tcp/80
+  ok   others can still connect to the contained device (replies pass)
+release
+  ok   release restores other tcp/80
+rollback
+  ok   contained again
+  ok   rollback restores other tcp/80
+
+11 passed, 0 failed
+
+real	0m8.340s
+user	0m1.312s
+sys	0m0.188s

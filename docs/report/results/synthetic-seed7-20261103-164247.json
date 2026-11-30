@@ -1,0 +1,58 @@
+{
+  "events": 78334,
+  "attack_instances": 42,
+  "detection_rate": 1.0,
+  "classes": {
+    "beaconing": {
+      "instances": 6,
+      "detected": 6,
+      "detection_rate": 1.0,
+      "median_delay_s": 836.8
+    },
+    "brute_force": {
+      "instances": 6,
+      "detected": 6,
+      "detection_rate": 1.0,
+      "median_delay_s": 29.2
+    },
+    "dga": {
+      "instances": 6,
+      "detected": 6,
+      "detection_rate": 1.0,
+      "median_delay_s": 24.2
+    },
+    "dns_tunnel": {
+      "instances": 6,
+      "detected": 6,
+      "detection_rate": 1.0,
+      "median_delay_s": 5.7
+    },
+    "exfiltration": {
+      "instances": 6,
+      "detected": 6,
+      "detection_rate": 1.0,
+      "median_delay_s": 0.0
+    },
+    "host_sweep": {
+      "instances": 6,
+      "detected": 6,
+      "detection_rate": 1.0,
+      "median_delay_s": 4.3
+    },
+    "port_scan": {
+      "instances": 6,
+      "detected": 6,
+      "detection_rate": 1.0,
+      "median_delay_s": 2.4
+    }
+  },
+  "benign_events": 73023,
+  "false_positive_rate": 0.0,
+  "benign_sources": 6,
+  "benign_sources_alerted": 0,
+  "latency_ms": {
+    "p50": 0.049,
+    "p99": 0.416
+  },
+  "dataset": "synthetic-seed7"
+}

@@ -1,0 +1,128 @@
+{
+  "attacks": 11,
+  "engine": {
+    "beaconing": {
+      "instances": 1,
+      "detected": 1,
+      "median_delay_s": 420.0
+    },
+    "brute_force": {
+      "instances": 1,
+      "detected": 1,
+      "median_delay_s": 19.5
+    },
+    "dns_tunnel": {
+      "instances": 1,
+      "detected": 1,
+      "median_delay_s": 14.5
+    },
+    "exfiltration": {
+      "instances": 1,
+      "detected": 1,
+      "median_delay_s": 4.3
+    },
+    "exploit": {
+      "instances": 2,
+      "detected": 0,
+      "median_delay_s": null
+    },
+    "host_sweep": {
+      "instances": 1,
+      "detected": 1,
+      "median_delay_s": 3.4
+    },
+    "http_lolbin": {
+      "instances": 1,
+      "detected": 1,
+      "median_delay_s": 0.0
+    },
+    "kerberos_burst": {
+      "instances": 1,
+      "detected": 1,
+      "median_delay_s": 21.8
+    },
+    "port_scan": {
+      "instances": 1,
+      "detected": 1,
+      "median_delay_s": 1.0
+    },
+    "session_rhythm": {
+      "instances": 1,
+      "detected": 1,
+      "median_delay_s": 607.9
+    }
+  },
+  "engine_false_positive_sources": [],
+  "engine_findings": 10,
+  "suricata": {
+    "beaconing": {
+      "instances": 1,
+      "detected": 0,
+      "median_delay_s": null
+    },
+    "brute_force": {
+      "instances": 1,
+      "detected": 0,
+      "median_delay_s": null
+    },
+    "dns_tunnel": {
+      "instances": 1,
+      "detected": 0,
+      "median_delay_s": null
+    },
+    "exfiltration": {
+      "instances": 1,
+      "detected": 0,
+      "median_delay_s": null
+    },
+    "exploit": {
+      "instances": 2,
+      "detected": 0,
+      "median_delay_s": null
+    },
+    "host_sweep": {
+      "instances": 1,
+      "detected": 0,
+      "median_delay_s": null
+    },
+    "http_lolbin": {
+      "instances": 1,
+      "detected": 0,
+      "median_delay_s": null
+    },
+    "kerberos_burst": {
+      "instances": 1,
+      "detected": 0,
+      "median_delay_s": null
+    },
+    "port_scan": {
+      "instances": 1,
+      "detected": 0,
+      "median_delay_s": null
+    },
+    "session_rhythm": {
+      "instances": 1,
+      "detected": 0,
+      "median_delay_s": null
+    }
+  },
+  "suricata_false_positive_sources": [],
+  "suricata_alerts": 0,
+  "suricata_signatures": {},
+  "suricata_anomaly_events": 0,
+  "packets": 117370,
+  "end": 1700007195.465685,
+  "finding_kinds": {
+    "beaconing": 1,
+    "session_rhythm": 1,
+    "port_scan": 1,
+    "lateral_fanout": 1,
+    "host_sweep": 1,
+    "brute_force": 1,
+    "dns_tunnel": 1,
+    "http_lolbin": 1,
+    "kerberos_burst": 1,
+    "exfiltration": 1
+  },
+  "dataset": "pcap-lab"
+}

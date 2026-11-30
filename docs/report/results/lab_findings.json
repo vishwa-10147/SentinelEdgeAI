@@ -1,0 +1,82 @@
+[
+ {
+  "kind": "beaconing",
+  "src": "10.0.0.69",
+  "severity": 80,
+  "probability": 0.8,
+  "technique": "T1071",
+  "evidence": "8 connections to 45.77.10.20:443 every 60s (jitter 2%)"
+ },
+ {
+  "kind": "session_rhythm",
+  "src": "10.0.0.70",
+  "severity": 70,
+  "probability": 0.6,
+  "technique": "T1071.001",
+  "evidence": "10 encrypted sessions to 45.77.10.21:443 each sent ~1478 and received ~2870 bytes (size variation 0.0%) at irregular intervals (jitter 28%, mean 60s): a jittered command-and-control check-in"
+ },
+ {
+  "kind": "port_scan",
+  "src": "10.0.0.66",
+  "severity": 80,
+  "probability": 0.95,
+  "technique": "T1046",
+  "evidence": "20 distinct ports probed on 10.0.0.5 within 60s"
+ },
+ {
+  "kind": "lateral_fanout",
+  "src": "10.0.0.67",
+  "severity": 70,
+  "probability": 0.65,
+  "technique": "T1021",
+  "evidence": "10.0.0.67 reached 5 hosts it had never used SMB on within 10 minutes"
+ },
+ {
+  "kind": "host_sweep",
+  "src": "10.0.0.67",
+  "severity": 70,
+  "probability": 0.9,
+  "technique": "T1018",
+  "evidence": "15 hosts contacted on port 445 within 60s"
+ },
+ {
+  "kind": "brute_force",
+  "src": "10.0.0.68",
+  "severity": 75,
+  "probability": 0.9,
+  "technique": "T1110",
+  "evidence": "10 short sessions to 10.0.0.5:22 within 120s"
+ },
+ {
+  "kind": "dns_tunnel",
+  "src": "10.0.0.71",
+  "severity": 85,
+  "probability": 0.9,
+  "technique": "T1071.004",
+  "evidence": "30 unique high-entropy subdomains of tunnel-example.net in 60s (average 52 characters)"
+ },
+ {
+  "kind": "http_lolbin",
+  "src": "10.0.0.72",
+  "severity": 60,
+  "probability": 0.45,
+  "technique": "T1105",
+  "evidence": "PowerShell on 10.0.0.72 fetched from internet host 45.77.10.30 over plain HTTP (a common way to download malware)"
+ },
+ {
+  "kind": "kerberos_burst",
+  "src": "10.0.0.73",
+  "severity": 70,
+  "probability": 0.6,
+  "technique": "T1558.003",
+  "evidence": "10.0.0.73 requested 30 service tickets within a minute (Kerberoasting pattern)"
+ },
+ {
+  "kind": "exfiltration",
+  "src": "10.0.0.74",
+  "severity": 85,
+  "probability": 0.85,
+  "technique": "T1048",
+  "evidence": "8.3 MB sent to new external host 45.77.10.40 (27x more than received)"
+ }
+]

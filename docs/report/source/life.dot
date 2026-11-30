@@ -1,0 +1,5 @@
+digraph G { rankdir=LR; fontname="Helvetica"; node [fontname="Helvetica", fontsize=11, color="#2f5d8a", style=filled, fillcolor="#eef4fb"]; edge [fontname="Helvetica", fontsize=9, color="#444444"];
+ node [shape=box, style="rounded,filled"];
+ t [label="Train\n(stored flows /\nfederated rounds)"]; sgn [label="Sign\n(Ed25519)"]; sh [label="SHADOW\nscored, never acted on"]; ca [label="CANARY\nshare of devices"]; ac [label="ACTIVE"]; rb [label="Rollback\n(previous version)", fillcolor="#fde8e8", color="#aa3333"]; rj [label="Refuse to load\n(bad signature)", fillcolor="#fde8e8", color="#aa3333"];
+ t->sgn->sh->ca->ac; ac->rb [style=dashed]; sgn->rj [style=dashed, label="tampered"];
+}

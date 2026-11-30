@@ -1,0 +1,37 @@
+baseline
+  ok   ping works
+  ok   tcp/22 works
+block
+  ok   blocked client cannot ping
+  ok   blocked client cannot reach tcp/22
+  ok   rollback restores ping
+  ok   rollback took 353 ms (< 2000 ms)
+quarantine
+  ok   quarantined client cannot ping
+  ok   quarantined client cannot reach tcp/22
+  ok   quarantined client can still reach the console port tcp/9000
+2026/11/03 17:03:19 socat[198129] E read(6, 0x555630f3c000, 8192): Connection reset by peer
+  ok   quarantined client can still use DNS udp/53
+  ok   release restores ping
+  ok   release restores tcp/22
+rate limit (20 packets/s per source)
+  ok   300 pings at 200/s: 91 answered (limited)
+  ok   slow traffic still flows
+protected hosts
+  ok   the appliance refuses to block its own address
+rollback removes everything
+  ok   no sentinel table left in the kernel
+inline bridge: client (10.88.0.2) -- [appliance br0] -- server (10.88.0.3)
+  ok   bridged traffic flows
+  ok   blocked device cannot cross the bridge
+  ok   unblock restores bridged traffic
+  ok   quarantined device (by MAC) cannot cross the bridge
+  ok   rollback restores bridged traffic
+  ok   no bridge table left
+
+passed: 22  failed: 0
+2026/11/03 17:03:29 socat[197791] W exiting on signal 15
+
+real	0m18.663s
+user	0m3.118s
+sys	0m0.752s

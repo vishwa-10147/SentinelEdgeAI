@@ -39,6 +39,7 @@ PAGES = [
     ('tests/live/README.md', 'Live integration tests', 'Evidence', 3),
     ('docs/PENTEST_SCOPE.md', 'Penetration-test scope', 'Evidence', 4),
     ('docs/BETA_PROGRAM.md', 'Beta programme', 'Evidence', 5),
+    ('docs/PUBLICATIONS.md', 'Paper and report', 'Evidence', 6),
     ('SECURITY.md', 'Security', None, 7),
     ('PLAN.md', 'Roadmap', None, 8),
     ('CHANGELOG.md', 'Changelog', None, 9),
