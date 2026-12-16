@@ -1,0 +1,22 @@
+{
+  "events": 191033,
+  "attack_instances": 8,
+  "detection_rate": 0.5,
+  "classes": {
+    "beaconing": {
+      "instances": 8,
+      "detected": 4,
+      "detection_rate": 0.5,
+      "median_delay_s": 4019.9
+    }
+  },
+  "benign_events": 189067,
+  "false_positive_rate": 0.00021,
+  "benign_sources": 4456,
+  "benign_sources_alerted": 14,
+  "latency_ms": {
+    "p50": 0.042,
+    "p99": 0.155
+  },
+  "dataset": "cicids-Friday-WorkingHours-Morning"
+}

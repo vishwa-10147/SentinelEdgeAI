@@ -1,0 +1,22 @@
+{
+  "events": 286467,
+  "attack_instances": 1,
+  "detection_rate": 1.0,
+  "classes": {
+    "port_scan": {
+      "instances": 1,
+      "detected": 1,
+      "detection_rate": 1.0,
+      "median_delay_s": 6337.3
+    }
+  },
+  "benign_events": 127537,
+  "false_positive_rate": 0.00024,
+  "benign_sources": 3666,
+  "benign_sources_alerted": 17,
+  "latency_ms": {
+    "p50": 0.366,
+    "p99": 1.022
+  },
+  "dataset": "cicids-Friday-WorkingHours-Afternoon-PortScan"
+}

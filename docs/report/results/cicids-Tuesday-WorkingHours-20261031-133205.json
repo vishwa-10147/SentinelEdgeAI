@@ -1,0 +1,22 @@
+{
+  "events": 445909,
+  "attack_instances": 1,
+  "detection_rate": 1.0,
+  "classes": {
+    "brute_force": {
+      "instances": 1,
+      "detected": 1,
+      "detection_rate": 1.0,
+      "median_delay_s": 113.7
+    }
+  },
+  "benign_events": 432074,
+  "false_positive_rate": 0.00041,
+  "benign_sources": 7191,
+  "benign_sources_alerted": 114,
+  "latency_ms": {
+    "p50": 0.043,
+    "p99": 0.204
+  },
+  "dataset": "cicids-Tuesday-WorkingHours"
+}

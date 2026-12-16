@@ -1,0 +1,22 @@
+{
+  "events": 288602,
+  "attack_instances": 1,
+  "detection_rate": 1.0,
+  "classes": {
+    "infiltration": {
+      "instances": 1,
+      "detected": 1,
+      "detection_rate": 1.0,
+      "median_delay_s": 846.3
+    }
+  },
+  "benign_events": 288566,
+  "false_positive_rate": 0.00049,
+  "benign_sources": 5100,
+  "benign_sources_alerted": 28,
+  "latency_ms": {
+    "p50": 0.046,
+    "p99": 0.21
+  },
+  "dataset": "cicids-Thursday-WorkingHours-Afternoon-Infilteration"
+}
